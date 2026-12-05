@@ -68,7 +68,7 @@ public final class ShinigamiZero implements ClientModInitializer {
 		CombatEngine e = engine(mc);
 		while (armKey.consumeClick()) {
 			e.toggleArmed();
-			Persona.sayLocal(mc.player, e.armed() ? Persona.AWAKE : Persona.WATCH);
+			Persona.sayLocal(mc.player, e.armed() ? Persona.UNLEASHED : Persona.WATCH);
 		}
 		while (guiKey.consumeClick()) mc.setScreen(new ShinigamiScreen());
 		while (possessKey.consumeClick()) {

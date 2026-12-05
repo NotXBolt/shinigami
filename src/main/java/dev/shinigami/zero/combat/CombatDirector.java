@@ -23,7 +23,7 @@ public final class CombatDirector {
 		gate = "idle";
 		if (target == null) return false;
 		if (mc.gameMode == null || mc.screen != null) {
-			gate = "screen";
+			gate = mc.gameMode == null ? "no gamemode" : "screen";
 			return false;
 		}
 		if (!target.isAlive() || target == player) {

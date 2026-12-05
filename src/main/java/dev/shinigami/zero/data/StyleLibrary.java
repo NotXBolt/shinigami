@@ -277,6 +277,15 @@ public final class StyleLibrary {
 		return true;
 	}
 
+	/** Records whether applying this style led to a good outcome. */
+	public void recordOutcome(String id, boolean good) {
+		if (id == null || id.isBlank()) return;
+		Style style = byId.get(id);
+		if (style == null) return;
+		style.recordOutcome(good);
+		dirty.put(style.id, Boolean.TRUE);
+	}
+
 	/** Used by training-pack import; indexes and persists the style immediately. */
 	public boolean add(Style style) {
 		if (style == null || style.id == null || style.id.isBlank() || byId.containsKey(style.id)) return false;

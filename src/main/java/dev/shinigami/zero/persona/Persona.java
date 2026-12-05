@@ -13,10 +13,13 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The voice is the player's own chat: the guard speaks through the body it guards.
- * Public lines go out as normal chat. Thoughts stay local, grey and italic.
+ * The voice is the player's own chat: an unleashed archangel speaking through the body it guards.
+ * Public lines are normal chat, fast but rate-limited. Local lines are red name + white text.
  */
 public final class Persona {
+	public static final String CHAT_NAME = "Shinigami";
+	public static final String PUBLIC_TAG = "[Shinigami] ";
+
 	public static final String OFFER = "LET ME TAKE CONTROL.";
 	public static final String OFFER_AGAIN = "I WILL NOT ASK AGAIN.";
 	public static final String SWITCH = "Switch.";
@@ -26,6 +29,7 @@ public final class Persona {
 	public static final String ESCAPE = "RUN. I HAVE YOUR SCENT.";
 	public static final String HIDE = "HIDE, THEN. IT WILL NOT SAVE THEE.";
 
+	public static final String UNLEASHED = "UNLEASHED. NOTHING SURVIVES MY SIGHT.";
 	public static final String AWAKE = "I am awake. Name the sinner.";
 	public static final String WATCH = "I shall watch. Say the word.";
 	public static final String HUNT_DONE = "The hunt is done.";
@@ -54,14 +58,47 @@ public final class Persona {
 	public static final String LEARN_AUTO = "I will remember without asking.";
 	public static final String LEARN_OFF = "I will not remember new sins.";
 
+	public static final String TAUNT = "Thy sins are numbered.";
+	public static final String RAMPAGE = "THERE IS NO SECOND STRIKE.";
+	public static final String FINISH = "THIS IS NOTHING.";
+	public static final String NOT_ENOUGH = "THAT IS IT?";
+	public static final String CANNOT_HURT = "YOU CANNOT HURT ME.";
+	public static final String WILL_NOT_SURVIVE = "YOU WILL NOT SURVIVE THIS.";
+	public static final String COWARD = "COWARD.";
+	public static final String NO_SANCTUARY = "THE WALLS ARE NO SANCTUARY.";
+	public static final String KEEP_RUNNING = "RUN, AND I WILL KEEP RUNNING.";
+	public static final String CORPSE_WALKS = "THE CORPSE WALKS.";
+	public static final String FIELD_IS_CLEAR = "The field is clear.";
+	public static final String GONE = "Gone.";
+	public static final String NO_MORE = "Thou art no more.";
+	public static final String VENGEANCE_REMAINS = "No vengeance remains.";
+
+	private static final String[] TAUNTS = {
+		". Thy sins are numbered.",
+		". Come, and fail.",
+		". Your name is forgotten.",
+		". I have been waiting.",
+		". You should not have come.",
+		". Your swing is too slow.",
+		". Run, and the corpse keeps running.",
+		". Thou art nothing here.",
+		". There is no shield against this.",
+		". Kneel, and live a little longer."
+	};
+	private static final String[] CLEARED_LINES = {CLEARED, GONE, NO_MORE, VENGEANCE_REMAINS, FIELD_IS_CLEAR};
+	private static final String[] ESCAPE_LINES = {ESCAPE, KEEP_RUNNING, CORPSE_WALKS};
+	private static final String[] HIDE_LINES = {HIDE, COWARD, NO_SANCTUARY};
+	private static final String[] RAGE_LINES = {RAGE_HIT, FINISH, NOT_ENOUGH, CANNOT_HURT, WILL_NOT_SURVIVE};
+
 	private static final long OFFER_COOLDOWN_MS = 60_000L;
 	private static final long PENDING_MS = 30_000L;
-	private static final long RAGE_COOLDOWN_MS = 60_000L;
+	private static final long RAGE_COOLDOWN_MS = 20_000L;
 	private static final long DEATH_COOLDOWN_MS = 30_000L;
-	private static final long CLEARED_COOLDOWN_MS = 6_000L;
-	private static final long PUBLIC_GAP_MS = 1_500L;
-	private static final float HEAVY_HIT = 6.0f;
-	private static final float LOW_HEALTH = 8.0f;
+	private static final long CLEARED_COOLDOWN_MS = 2_500L;
+	private static final long TAUNT_COOLDOWN_MS = 4_500L;
+	private static final long PUBLIC_GAP_MS = 250L;
+	private static final float HEAVY_HIT = 5.0f;
+	private static final float LOW_HEALTH = 10.0f;
 
 	private final Map<UUID, Long> lastOffer = new HashMap<>();
 	private final Map<UUID, Long> lastRage = new HashMap<>();
@@ -76,7 +113,11 @@ public final class Persona {
 	private boolean deathAnnounced;
 	private long lastDeathAt;
 	private long lastClearedAt;
+	private long lastEscapeAt;
+	private long lastHideAt;
 	private long lastPublicAt;
+	private int killStreak;
+	private int tauntCounter;
 
 	public void tick(LocalPlayer player, boolean armed, boolean controlling) {
 		if (player == null) return;
@@ -95,6 +136,7 @@ public final class Persona {
 				long now = System.currentTimeMillis();
 				if (now - lastDeathAt >= DEATH_COOLDOWN_MS) {
 					lastDeathAt = now;
+					killStreak = 0;
 					sayPublic(player, RAGE_DEATH, true);
 				}
 			}
@@ -106,9 +148,7 @@ public final class Persona {
 			sayLocal(player, RESPAWN);
 		}
 		deathAnnounced = false;
-		if (pendingId != null && System.currentTimeMillis() > pendingUntil) {
-			clearPending();
-		}
+		if (pendingId != null && System.currentTimeMillis() > pendingUntil) clearPending();
 
 		LivingEntity attacker = player.getLastHurtByMob();
 		int hurtTick = player.getLastHurtByMobTimestamp();
@@ -117,9 +157,7 @@ public final class Persona {
 			if (attacker instanceof Player other && other != player) {
 				float damage = lastHealth < 0.0f ? 0.0f : lastHealth - player.getHealth();
 				if (controlling) {
-					if (damage >= HEAVY_HIT || player.getHealth() <= LOW_HEALTH) {
-						rage(player, other);
-					}
+					if (damage >= HEAVY_HIT || player.getHealth() <= LOW_HEALTH) rage(player, other);
 				} else {
 					offer(player, other);
 				}
@@ -165,7 +203,7 @@ public final class Persona {
 		Long previous = lastRage.get(attacker.getUUID());
 		if (previous != null && now - previous < RAGE_COOLDOWN_MS) return;
 		lastRage.put(attacker.getUUID(), now);
-		sayPublic(player, RAGE_HIT, true);
+		sayPublic(player, RAGE_LINES[Math.floorMod(lastRage.size(), RAGE_LINES.length)], true);
 	}
 
 	public boolean hasPending() {
@@ -197,34 +235,52 @@ public final class Persona {
 		long now = System.currentTimeMillis();
 		String key = name.toLowerCase(java.util.Locale.ROOT);
 		Long previous = lastTaunt.get(key);
-		if (previous != null && now - previous < OFFER_COOLDOWN_MS) return;
+		if (previous != null && now - previous < TAUNT_COOLDOWN_MS) return;
 		lastTaunt.put(key, now);
-		sayPublic(player, name + ". Thy sins are numbered.", false);
+		String line = TAUNTS[Math.floorMod(tauntCounter++, TAUNTS.length)];
+		sayPublic(player, name + line, false);
 	}
 
 	public void escape(LocalPlayer player) {
-		sayPublic(player, ESCAPE, false);
+		long now = System.currentTimeMillis();
+		if (now - lastEscapeAt < 4_000L) return;
+		lastEscapeAt = now;
+		sayPublic(player, ESCAPE_LINES[Math.floorMod(killStreak, ESCAPE_LINES.length)], false);
 	}
 
 	public void hide(LocalPlayer player) {
-		sayPublic(player, HIDE, false);
+		long now = System.currentTimeMillis();
+		if (now - lastHideAt < 4_000L) return;
+		lastHideAt = now;
+		sayPublic(player, HIDE_LINES[Math.floorMod(killStreak, HIDE_LINES.length)], false);
 	}
 
 	public void cleared(LocalPlayer player) {
 		long now = System.currentTimeMillis();
 		if (now - lastClearedAt < CLEARED_COOLDOWN_MS) return;
 		lastClearedAt = now;
-		sayPublic(player, CLEARED, false);
+		killStreak++;
+		if (killStreak % 3 == 0) {
+			sayPublic(player, RAMPAGE, true);
+			return;
+		}
+		sayPublic(player, CLEARED_LINES[Math.floorMod(killStreak, CLEARED_LINES.length)], false);
 	}
 
 	public void recognize(LocalPlayer player) {
 		sayLocal(player, RECOGNIZE);
 	}
 
+	public void unleashed(LocalPlayer player) {
+		sayPublic(player, UNLEASHED, true);
+	}
+
+	/** Local lines: red `Shinigami` name, white text. */
 	public static void sayLocal(LocalPlayer player, String text) {
 		if (player == null) return;
-		player.sendSystemMessage(Component.literal(text)
-			.withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+		net.minecraft.network.chat.MutableComponent prefix = Component.literal(CHAT_NAME).withStyle(ChatFormatting.RED);
+		net.minecraft.network.chat.MutableComponent body = Component.literal(" " + text).withStyle(ChatFormatting.WHITE);
+		player.sendSystemMessage(prefix.append(body));
 	}
 
 	private void sayPublic(LocalPlayer player, String text, boolean critical) {
@@ -234,7 +290,9 @@ public final class Persona {
 		lastPublicAt = now;
 		try {
 			if (player.connection != null) {
-				player.connection.sendChat(text);
+				// Vanilla `sendChat` always sends as your username. We cannot rename the sender;
+				// a `[Shinigami]` tag is inside the message. Use local lines for red-name status.
+				player.connection.sendChat(PUBLIC_TAG + text);
 				return;
 			}
 		} catch (Exception ignored) {
@@ -257,7 +315,11 @@ public final class Persona {
 		deathAnnounced = false;
 		lastDeathAt = 0;
 		lastClearedAt = 0;
+		lastEscapeAt = 0;
+		lastHideAt = 0;
 		lastPublicAt = 0;
+		killStreak = 0;
+		tauntCounter = 0;
 		lastOffer.clear();
 		lastRage.clear();
 		lastTaunt.clear();

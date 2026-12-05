@@ -28,6 +28,7 @@ public final class DataStore {
 	public final Config config;
 	public final StyleLibrary styles;
 	private final MatchLog matches;
+	private final MatchLog intent;
 	private final Map<UUID, PlayerProfile> profiles = new HashMap<>();
 	private int flushTicks;
 
@@ -37,6 +38,7 @@ public final class DataStore {
 		this.styles = new StyleLibrary(root.resolve("styles"));
 		this.styles.load();
 		this.matches = new MatchLog(root.resolve("matches"));
+		this.intent = new MatchLog(root.resolve("intent"));
 		ensureDirectories();
 	}
 
@@ -58,7 +60,7 @@ public final class DataStore {
 	}
 
 	private void ensureDirectories() {
-		for (String child : List.of("profiles", "styles", "matches", "weapons", "notes", "exports")) {
+		for (String child : List.of("profiles", "styles", "matches", "weapons", "notes", "exports", "intent")) {
 			try {
 				Files.createDirectories(root.resolve(child));
 			} catch (Exception ignored) {
@@ -144,6 +146,12 @@ public final class DataStore {
 		matches.append(entry);
 	}
 
+	/** Append-only intent/outcome log, separate from match log. */
+	public void recordIntent(JsonObject entry) {
+		intent.append(entry);
+		intent.flush();
+	}
+
 	/** Called once per client tick; all disk work is batched. */
 	public void tick() {
 		flushTicks++;
@@ -160,6 +168,7 @@ public final class DataStore {
 		styles.flush();
 		for (PlayerProfile profile : profiles.values()) saveProfile(profile);
 		matches.close();
+		intent.close();
 	}
 
 	public Style confirmPending(PlayerProfile profile) {

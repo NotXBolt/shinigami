@@ -6,11 +6,9 @@ import dev.shinigami.zero.data.PlayerProfile;
 import dev.shinigami.zero.data.Style;
 import dev.shinigami.zero.persona.Persona;
 import dev.shinigami.zero.world.TargetSpec;
-import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -46,7 +44,7 @@ public final class ChatCommands {
 		switch (command) {
 			case "on", "arm" -> {
 				engine.setArmed(true);
-				Persona.sayLocal(player, Persona.AWAKE);
+				Persona.sayLocal(player, Persona.UNLEASHED);
 			}
 			case "off", "disarm" -> {
 				engine.setArmed(false);
@@ -320,7 +318,7 @@ public final class ChatCommands {
 
 	private static void info(LocalPlayer player, String text) {
 		if (player == null) return;
-		player.sendSystemMessage(Component.literal(text).withStyle(ChatFormatting.GRAY));
+		Persona.sayLocal(player, text);
 	}
 
 	/** Exposed for the GUI so both interfaces cycle the same values. */

@@ -11,7 +11,7 @@ import dev.shinigami.zero.util.MathUtil;
 public final class Style {
 	public static final int FEATURES = 12;
 	public static final int ACTIONS = 10;
-	public static final int CONFIRM_AFTER = 3;
+	public static final int CONFIRM_AFTER = 2;
 	public static final int MAX_PER_PLAYER = 12;
 
 	public static final int HOLD = 0;
@@ -41,6 +41,9 @@ public final class Style {
 	public int[] actions = new int[ACTIONS];
 	public int sightings;
 	public boolean confirmed;
+	/** Closed loop: how often this prototype was applied and followed by a good outcome. */
+	public int applied;
+	public int goodOutcomes;
 	public long firstSeen;
 	public long lastSeen;
 
@@ -78,8 +81,20 @@ public final class Style {
 	}
 
 	public float confidence() {
-		float c = Math.min(1.0f, sightings / 5.0f);
-		return confirmed ? c : c * 0.6f;
+		float c = Math.min(1.0f, sightings / 4.0f);
+		float base = confirmed ? c : c * 0.6f;
+		return base * (0.8f + 0.2f * reliability());
+	}
+
+	/** Neutral 0.5 until the style has been applied; then measured outcome rate. */
+	public float reliability() {
+		if (applied <= 0) return 0.5f;
+		return Math.min(1.0f, goodOutcomes / (float) applied);
+	}
+
+	public void recordOutcome(boolean good) {
+		applied++;
+		if (good) goodOutcomes++;
 	}
 
 	/** Weighted normalized distance. 0 = identical, 1 = far apart. */
@@ -115,6 +130,8 @@ public final class Style {
 		o.addProperty("name", name);
 		o.addProperty("sightings", sightings);
 		o.addProperty("confirmed", confirmed);
+		o.addProperty("applied", applied);
+		o.addProperty("goodOutcomes", goodOutcomes);
 		o.addProperty("firstSeen", firstSeen);
 		o.addProperty("lastSeen", lastSeen);
 		JsonArray f = new JsonArray();
@@ -132,6 +149,8 @@ public final class Style {
 			s.name = o.has("name") ? o.get("name").getAsString() : "";
 			s.sightings = o.has("sightings") ? o.get("sightings").getAsInt() : 1;
 			s.confirmed = o.has("confirmed") && o.get("confirmed").getAsBoolean();
+			s.applied = o.has("applied") ? o.get("applied").getAsInt() : 0;
+			s.goodOutcomes = o.has("goodOutcomes") ? o.get("goodOutcomes").getAsInt() : 0;
 			s.firstSeen = o.has("firstSeen") ? o.get("firstSeen").getAsLong() : System.currentTimeMillis();
 			s.lastSeen = o.has("lastSeen") ? o.get("lastSeen").getAsLong() : s.firstSeen;
 			if (o.has("features")) {

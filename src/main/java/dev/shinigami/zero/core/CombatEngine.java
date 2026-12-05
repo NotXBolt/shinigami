@@ -16,12 +16,12 @@ import dev.shinigami.zero.data.StylePolicy;
 import dev.shinigami.zero.learn.Observer;
 import dev.shinigami.zero.persona.Persona;
 import dev.shinigami.zero.world.TargetLock;
+import dev.shinigami.zero.world.TargetPolicy;
 import dev.shinigami.zero.world.TargetSpec;
 import dev.shinigami.zero.world.Visibility;
 import dev.shinigami.zero.world.WorldSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
@@ -65,6 +65,7 @@ public final class CombatEngine {
 	private int hideTicks;
 	private double lastTargetDistance;
 	private boolean deathCounted;
+	private int profileHitsSeen;
 
 	private CombatEngine(DataStore data) {
 		this.observer = new Observer(data);
@@ -150,27 +151,47 @@ public final class CombatEngine {
 			} else {
 				observedStyle = observeThreat(player);
 			}
-			activePolicy = copiedPolicy != null ? copiedPolicy : StylePolicy.DEFAULT;
+			activePolicy = effectivePolicy();
 			WeaponProfile before = WeaponProfile.of(player.getMainHandItem());
 			if (survival.use() != Survival.Use.EAT
 				&& (!player.isUsingItem() || player.getUsedItemHand() == InteractionHand.OFF_HAND)) {
 				Hotbar.selectWeapon(mc, player, config.weapon);
 			}
-			dodge.plan(player, target, lock.status().equals("CHASING") ? lock.lastPos() : target.position(),
-				threats.all(), activePolicy, config, tick, arbiter.aiInput());
 			WeaponProfile weapon = WeaponProfile.of(player.getMainHandItem());
 			if (weapon.kind == WeaponProfile.Kind.OTHER) weapon = before;
+			activePolicy = weapon.adjustPolicy(activePolicy);
+			dodge.plan(player, target, lock.status().equals("CHASING") ? lock.lastPos() : target.position(),
+				threats.all(), activePolicy, config, tick, arbiter.aiInput());
 			aim.aim(player, target, weapon, true);
 			boolean aligned = aim.aligned(player, target, weapon);
-			survival.tick(mc, player, target, threats.all(), config);
+			survival.tick(mc, player, target, threats.all(), config, activePolicy);
 			combat.tryAttack(mc, player, target, WeaponProfile.of(player.getMainHandItem()), tick, aligned);
+			updateProfileHits();
 			reactToTarget(player, target);
 		} else {
 			observedStyle = observeThreat(player);
 			dodge.plan(player, null, null, threats.all(), activePolicy, config, tick, arbiter.aiInput());
-			survival.tick(mc, player, null, threats.all(), config);
+			survival.tick(mc, player, null, threats.all(), config, activePolicy);
 		}
 		arbiter.activate();
+	}
+
+	private void updateProfileHits() {
+		int hitNow = combat.hits();
+		if (hitNow > profileHitsSeen && encounterProfile != null) {
+			encounterProfile.hits += hitNow - profileHitsSeen;
+			data.saveProfile(encounterProfile);
+		}
+		profileHitsSeen = hitNow;
+	}
+
+	/** Copied style wins; otherwise the live observed opponent style is applied immediately. */
+	private StylePolicy effectivePolicy() {
+		StylePolicy base;
+		if (copiedPolicy != null) base = copiedPolicy;
+		else if (observedStyle != null) base = StylePolicy.from(observedStyle);
+		else base = StylePolicy.DEFAULT;
+		return TargetPolicy.of(lock.spec()).adjust(base);
 	}
 
 	private void guardDanger(LocalPlayer player, long now) {
@@ -243,6 +264,7 @@ public final class CombatEngine {
 		encounterName = target.getName().getString();
 		encounterWasPlayer = target instanceof Player;
 		encounterProfile = encounterWasPlayer ? data.profile((Player) target) : null;
+		profileHitsSeen = combat.hits();
 		if (encounterWasPlayer
 			&& (lock.spec() instanceof TargetSpec.PlayerTarget || lock.spec() instanceof TargetSpec.NearestTarget)) {
 			persona.taunt(player, encounterName);
@@ -279,7 +301,7 @@ public final class CombatEngine {
 
 	private void drainNotices(LocalPlayer player) {
 		String notice = data.pollNotice();
-		if (notice != null) player.sendSystemMessage(Component.literal(notice));
+		if (notice != null) Persona.sayLocal(player, notice);
 	}
 
 	private void checkKill(LocalPlayer player) {
@@ -301,6 +323,12 @@ public final class CombatEngine {
 		entry.addProperty("ticks", Math.max(1, tick - encounterStart));
 		entry.addProperty("style", observedStyle == null ? "" : observedStyle.id);
 		data.log(entry);
+		if (observedStyle != null) {
+			data.styles.recordOutcome(observedStyle.id, true);
+			data.recordIntent(entry);
+		} else {
+			data.recordIntent(entry);
+		}
 		lock.clearKill();
 		encounterProfile = null;
 		encounterWasPlayer = false;
@@ -312,6 +340,15 @@ public final class CombatEngine {
 		deathCounted = true;
 		encounterProfile.losses++;
 		data.saveProfile(encounterProfile);
+		if (observedStyle != null) data.styles.recordOutcome(observedStyle.id, false);
+		JsonObject entry = new JsonObject();
+		entry.addProperty("time", Instant.now().toString());
+		entry.addProperty("target", encounterName);
+		entry.addProperty("player", encounterWasPlayer);
+		entry.addProperty("result", "loss");
+		entry.addProperty("ticks", Math.max(1, tick - encounterStart));
+		entry.addProperty("style", observedStyle == null ? "" : observedStyle.id);
+		data.recordIntent(entry);
 	}
 
 	public void setSpec(TargetSpec spec) {

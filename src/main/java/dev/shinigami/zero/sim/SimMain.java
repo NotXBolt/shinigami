@@ -1,41 +1,49 @@
 package dev.shinigami.zero.sim;
 
-import java.util.Locale;
-import java.util.Random;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.util.ArrayList;
+import java.util.List;
 
-/** Run thousands of duels; no world loading, no Minecraft classes. */
+/** Run thousands of duels; no world loading, no Minecraft classes. Writes reports outside the mod. */
 public final class SimMain {
 	private SimMain() {
 	}
 
-	public static void main(String[] args) {
+	public static void main(String[] args) throws IOException {
 		int duels = args.length > 0 ? Integer.parseInt(args[0]) : 10_000;
+		int iterations = args.length > 2 ? Integer.parseInt(args[2]) : 1;
 		if (duels <= 0) throw new IllegalArgumentException("duels must be positive");
-		batch("sword vs axe", SimPolicy.SWORD, SimPolicy.AXE, duels);
-		batch("sword vs turtle", SimPolicy.SWORD, SimPolicy.TURTLE, duels);
-		batch("axe vs turtle", SimPolicy.AXE, SimPolicy.TURTLE, duels);
+
+		List<String> json = new ArrayList<>();
+		List<String> trainingLog = new ArrayList<>();
+		json.add("[");
+		append(json, trainingLog, "sword vs axe", SimPolicy.SWORD, SimPolicy.AXE, duels, iterations);
+		json.add(",");
+		append(json, trainingLog, "sword vs turtle", SimPolicy.SWORD, SimPolicy.TURTLE, duels, iterations);
+		json.add(",");
+		append(json, trainingLog, "axe vs turtle", SimPolicy.AXE, SimPolicy.TURTLE, duels, iterations);
+		json.add("]");
+
+		Path root = Path.of(args.length > 1 ? args[1] : "shini0");
+		Path out = root.resolve("intent").resolve("sim-report.json");
+		Files.createDirectories(out.getParent());
+		Files.writeString(out, String.join("\n", json), StandardCharsets.UTF_8);
+		Path log = out.getParent().resolve("sim-training.jsonl");
+		Files.writeString(log, String.join("\n", trainingLog) + "\n", StandardCharsets.UTF_8,
+			StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+		System.out.println("wrote " + out.toAbsolutePath() + " and appended " + log.toAbsolutePath());
 	}
 
-	private static void batch(String label, SimPolicy a, SimPolicy b, int duels) {
-		Random random = new Random(0x5A17_0BADL);
-		int winsA = 0;
-		int winsB = 0;
-		int draws = 0;
-		long ticks = 0;
-		for (int i = 0; i < duels; i++) {
-			SimDuel.Result result = SimDuel.run(a, b, random);
-			ticks += result.ticks();
-			switch (result.winner()) {
-				case 1 -> winsA++;
-				case 2 -> winsB++;
-				default -> draws++;
-			}
-		}
-		System.out.printf(Locale.ROOT, "%-16s %s %5.1f%%  %s %5.1f%%  draws %4.1f%%  avg %5.0f ticks%n",
-			label,
-			a.name(), winsA * 100.0 / duels,
-			b.name(), winsB * 100.0 / duels,
-			draws * 100.0 / duels,
-			ticks / (double) duels);
+	private static void append(List<String> json, List<String> trainingLog, String label,
+							   SimPolicy a, SimPolicy b, int duels, int iterations) {
+		SimTraining.Report report = SimTraining.train(label, a, b, duels, iterations);
+		System.out.println(SimTraining.reportLine(report));
+		String line = report.toJson();
+		json.add(line);
+		trainingLog.add(line);
 	}
 }
