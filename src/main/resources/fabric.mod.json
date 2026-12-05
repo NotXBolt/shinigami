@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "shinigami0",
+	"version": "${version}",
+	"name": "Shinigami Zero",
+	"description": "Vanilla-legal combat companion with persistent per-player style learning.",
+	"authors": [
+		"Shinigami Zero"
+	],
+	"license": "All-Rights-Reserved",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"dev.shinigami.zero.ShinigamiZero"
+		]
+	},
+	"mixins": [
+		{
+			"config": "shinigami0.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": ">=26.1 <26.4",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
