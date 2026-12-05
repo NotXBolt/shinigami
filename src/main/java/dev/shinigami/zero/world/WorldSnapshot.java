@@ -34,11 +34,20 @@ public final class WorldSnapshot {
 
 	public LivingEntity findPlayer(String name) {
 		for (Entity entity : entities) {
-			if (entity instanceof Player player && player.getName().getString().equalsIgnoreCase(name)) {
-				return player;
-			}
+			if (!(entity instanceof Player player)) continue;
+			if (nameMatches(player, name)) return player;
 		}
 		return null;
+	}
+
+	private static boolean nameMatches(Player player, String name) {
+		if (name == null || name.isBlank()) return false;
+		if (player.getName().getString().equalsIgnoreCase(name)) return true;
+		try {
+			return player.getDisplayName().getString().equalsIgnoreCase(name);
+		} catch (Exception ignored) {
+			return false;
+		}
 	}
 
 	public LivingEntity nearestOfType(EntityType<?> type, LocalPlayer viewer) {

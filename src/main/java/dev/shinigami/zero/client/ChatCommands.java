@@ -22,6 +22,7 @@ import java.util.Locale;
 public final class ChatCommands {
 	private static final String[] WEAPONS = {"auto", "sword", "axe"};
 	private static final String[] LEARN = {"ask", "auto", "off"};
+	public static final String PRACTICE_NAME = "ShinigamiDummy";
 
 	private ChatCommands() {
 	}
@@ -51,6 +52,13 @@ public final class ChatCommands {
 				Persona.sayLocal(player, Persona.WATCH);
 			}
 			case "kill" -> kill(mc, engine, player, args);
+			case "practice" -> {
+				String name = args.length >= 2 ? args[1] : PRACTICE_NAME;
+				engine.setSpec(new TargetSpec.PlayerTarget(name));
+				engine.config().learnMode = "auto";
+				engine.data().saveConfig();
+				Persona.sayLocal(player, "Practice target locked: " + name + ". Learning on.");
+			}
 			case "defend" -> {
 				engine.setSpec(new TargetSpec.DefendTarget());
 				Persona.sayLocal(player, Persona.DEFEND);
