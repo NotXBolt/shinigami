@@ -23,10 +23,14 @@ import dev.shinigami.zero.world.WorldSnapshot;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 
 /** One fixed-order pipeline per client tick. */
 public final class CombatEngine {
@@ -35,6 +39,8 @@ public final class CombatEngine {
 	private final TargetLock lock = new TargetLock();
 	private final Observer observer;
 	private final Observer defenseObserver;
+	/** One observer per visible player so every player contributes styles/profiles. */
+	private final Map<UUID, Observer> allPlayerObservers = new HashMap<>();
 	private final ThreatModel threats = new ThreatModel();
 	private final DodgePlanner dodge = new DodgePlanner();
 	private final AimController aim = new AimController();
@@ -102,6 +108,7 @@ public final class CombatEngine {
 			lock.clear();
 			observer.reset();
 			defenseObserver.reset();
+			allPlayerObservers.clear();
 			persona.reset();
 			survival.reset();
 			arbiter.release();
@@ -143,6 +150,9 @@ public final class CombatEngine {
 		enterEncounter(player);
 		if (player.isDeadOrDying()) countLoss();
 
+		// Learn from every visible nearby player, not just the commanded target.
+		observeAllPlayers(player);
+
 		LivingEntity target = lock.target();
 		if (target != null) {
 			if (target instanceof Player opponent) {
@@ -183,6 +193,17 @@ public final class CombatEngine {
 			data.saveProfile(encounterProfile);
 		}
 		profileHitsSeen = hitNow;
+	}
+
+	/** Called once per tick; per-player observers avoid resetting each other. */
+	private void observeAllPlayers(LocalPlayer player) {
+		for (Entity entity : snapshot.all()) {
+			if (!(entity instanceof Player other) || other == player) continue;
+			if (other == lock.target()) continue; // commanded target uses `observer`, avoid double counting
+			if (player.distanceTo(other) > 12.0 || !Visibility.canSee(player, other)) continue;
+			Observer observer = allPlayerObservers.computeIfAbsent(other.getUUID(), id -> new Observer(data));
+			observer.observe(player, other, config.learnMode);
+		}
 	}
 
 	/** Copied style wins; otherwise the live observed opponent style is applied immediately. */
